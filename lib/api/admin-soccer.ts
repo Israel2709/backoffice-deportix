@@ -1388,12 +1388,7 @@ export async function saveMatchesBatch(
   for (const match of matches) {
     const homeId = match.home_team_id?.trim() ?? "";
     const awayId = match.away_team_id?.trim() ?? "";
-    if (!homeId || !awayId) {
-      throw new Error(
-        "Cada partido necesita local y visitante. Elige ambos equipos antes de guardar.",
-      );
-    }
-    if (homeId === awayId) {
+    if (homeId && awayId && homeId === awayId) {
       throw new Error("Local y visitante deben ser equipos distintos.");
     }
 
@@ -1412,12 +1407,12 @@ export async function saveMatchesBatch(
       },
       teams: {
         home: {
-          id: homeId,
-          ...(match.home_name ? { name: match.home_name } : {}),
+          id: homeId || null,
+          ...(homeId && match.home_name ? { name: match.home_name } : {}),
         },
         away: {
-          id: awayId,
-          ...(match.away_name ? { name: match.away_name } : {}),
+          id: awayId || null,
+          ...(awayId && match.away_name ? { name: match.away_name } : {}),
         },
       },
       goals: {

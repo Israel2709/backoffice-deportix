@@ -330,10 +330,10 @@ export function SeasonMatchesPanel({ seasonId }: { seasonId: string }) {
       }
 
       for (const row of toPersist) {
-        if (!row.home_team_id?.trim() || !row.away_team_id?.trim()) {
-          throw new Error(
-            "Hay partidos sin local o visitante. Elige ambos equipos antes de guardar.",
-          );
+        const homeId = row.home_team_id?.trim() ?? "";
+        const awayId = row.away_team_id?.trim() ?? "";
+        if (homeId && awayId && homeId === awayId) {
+          throw new Error("Local y visitante deben ser equipos distintos.");
         }
       }
 
@@ -596,9 +596,7 @@ export function SeasonMatchesPanel({ seasonId }: { seasonId: string }) {
                         updateRow(row.key, { home_team_id: e.target.value })
                       }
                     >
-                      {!row.home_team_id ? (
-                        <option value="">Selecciona local…</option>
-                      ) : null}
+                      <option value="">Sin asignar…</option>
                       {!teamsById.has(row.home_team_id) && row.home_team_id ? (
                         <option value={row.home_team_id}>
                           {home ? teamDisplayName(home) : row.home_label}
@@ -642,9 +640,7 @@ export function SeasonMatchesPanel({ seasonId }: { seasonId: string }) {
                         updateRow(row.key, { away_team_id: e.target.value })
                       }
                     >
-                      {!row.away_team_id ? (
-                        <option value="">Selecciona visitante…</option>
-                      ) : null}
+                      <option value="">Sin asignar…</option>
                       {!teamsById.has(row.away_team_id) && row.away_team_id ? (
                         <option value={row.away_team_id}>
                           {away ? teamDisplayName(away) : row.away_label}
@@ -708,9 +704,9 @@ export function SeasonMatchesPanel({ seasonId }: { seasonId: string }) {
       </div>
 
       <Note>
-        Puedes cambiar la jornada de cada partido y ordenar por Fase, Jornada o
-        Fecha. Al guardar, los goles con marcador completo actualizan GF/GC en
-        Clasificación.
+        Puedes crear o dejar partidos sin local/visitante y asignarlos después.
+        Ordena por Fase, Jornada o Fecha. Al guardar, los goles con marcador
+        completo actualizan GF/GC en Clasificación.
       </Note>
 
       <ConfirmModal

@@ -412,9 +412,11 @@ Recibe:
 }
 ```
 
+`teams.home.id` y `teams.away.id` pueden ir `null` (o vacíos) para crear el partido sin equipos y asignarlos después con PATCH.
+
 #### `PATCH /fixtures/{id}`
 
-Actualiza un partido. Mismo cuerpo que el alta. El BO solo envía PATCH de filas editadas. El status se persiste en `status` y en `fixture.status.short` (los partidos importados leen el anidado).
+Actualiza un partido. Mismo cuerpo que el alta. El BO solo envía PATCH de filas editadas. El status se persiste en `status` y en `fixture.status.short` (los partidos importados leen el anidado). Permite asignar o limpiar local/visitante (`id` null).
 
 #### `DELETE /fixtures/{id}?league={leagueId}`
 

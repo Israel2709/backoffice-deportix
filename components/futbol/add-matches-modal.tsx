@@ -123,12 +123,9 @@ export function AddMatchesModal({
         throw new Error("Agrega al menos un partido antes de guardar.");
       }
       for (const row of rows) {
-        if (!row.home_team_id?.trim() || !row.away_team_id?.trim()) {
-          throw new Error(
-            "Hay partidos sin local o visitante. Elige ambos equipos antes de guardar.",
-          );
-        }
-        if (row.home_team_id === row.away_team_id) {
+        const homeId = row.home_team_id?.trim() ?? "";
+        const awayId = row.away_team_id?.trim() ?? "";
+        if (homeId && awayId && homeId === awayId) {
           throw new Error("Local y visitante deben ser equipos distintos.");
         }
       }
@@ -208,12 +205,18 @@ export function AddMatchesModal({
           next.round_name = round?.name ?? "";
         }
         if (patch.home_team_id !== undefined) {
-          const home = teamsById.get(patch.home_team_id);
-          next.home_label = home ? teamDisplayName(home) : patch.home_team_id;
+          const homeId = patch.home_team_id.trim();
+          const home = homeId ? teamsById.get(homeId) : undefined;
+          next.home_label = home
+            ? teamDisplayName(home)
+            : homeId || "Sin asignar";
         }
         if (patch.away_team_id !== undefined) {
-          const away = teamsById.get(patch.away_team_id);
-          next.away_label = away ? teamDisplayName(away) : patch.away_team_id;
+          const awayId = patch.away_team_id.trim();
+          const away = awayId ? teamsById.get(awayId) : undefined;
+          next.away_label = away
+            ? teamDisplayName(away)
+            : awayId || "Sin asignar";
         }
         next = withAutoFinishedStatus(next);
         return next;
@@ -226,23 +229,21 @@ export function AddMatchesModal({
   }
 
   function addToPreview() {
-    if (!form.home_team_id.trim() || !form.away_team_id.trim()) {
-      setFormError("Elige local y visitante.");
-      return;
-    }
-    if (form.home_team_id === form.away_team_id) {
+    const homeId = form.home_team_id.trim();
+    const awayId = form.away_team_id.trim();
+    if (homeId && awayId && homeId === awayId) {
       setFormError("Local y visitante deben ser equipos distintos.");
       return;
     }
     const round = roundsById.get(form.round_id);
-    const home = teamsById.get(form.home_team_id);
-    const away = teamsById.get(form.away_team_id);
+    const home = homeId ? teamsById.get(homeId) : undefined;
+    const away = awayId ? teamsById.get(awayId) : undefined;
     const draft = withAutoFinishedStatus({
       key: `draft-${Date.now()}-${preview.length}`,
-      home_team_id: form.home_team_id,
-      away_team_id: form.away_team_id,
-      home_label: home ? teamDisplayName(home) : form.home_team_id,
-      away_label: away ? teamDisplayName(away) : form.away_team_id,
+      home_team_id: homeId,
+      away_team_id: awayId,
+      home_label: home ? teamDisplayName(home) : homeId || "Sin asignar",
+      away_label: away ? teamDisplayName(away) : awayId || "Sin asignar",
       date: form.date,
       time: form.time,
       status: form.status,
@@ -348,7 +349,7 @@ export function AddMatchesModal({
                 value={form.home_team_id}
                 onChange={(e) => updateForm({ home_team_id: e.target.value })}
               >
-                <option value="">Selecciona local…</option>
+                <option value="">Sin asignar…</option>
                 {participantTeams
                   .filter((team) => team.id !== form.away_team_id)
                   .map((team) => (
@@ -377,7 +378,7 @@ export function AddMatchesModal({
                 value={form.away_team_id}
                 onChange={(e) => updateForm({ away_team_id: e.target.value })}
               >
-                <option value="">Selecciona visitante…</option>
+                <option value="">Sin asignar…</option>
                 {participantTeams
                   .filter((team) => team.id !== form.home_team_id)
                   .map((team) => (
@@ -523,6 +524,7 @@ export function AddMatchesModal({
                                 })
                               }
                             >
+                              <option value="">Sin asignar…</option>
                               {participantTeams
                                 .filter((team) => team.id !== row.away_team_id)
                                 .map((team) => (
@@ -569,6 +571,7 @@ export function AddMatchesModal({
                                 })
                               }
                             >
+                              <option value="">Sin asignar…</option>
                               {participantTeams
                                 .filter((team) => team.id !== row.home_team_id)
                                 .map((team) => (

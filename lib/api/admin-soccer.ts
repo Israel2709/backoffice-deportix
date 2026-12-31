@@ -45,7 +45,9 @@ type BffCountry = {
 };
 
 type BffSeasonItem = {
+  id?: string | null;
   year: number | null;
+  name?: string | null;
   start?: string | null;
   end?: string | null;
   current?: boolean;
@@ -244,15 +246,54 @@ function mapSeason(
 ): SoccerSeason | null {
   if (item.year == null || !Number.isFinite(item.year)) return null;
   const current = Boolean(item.current);
+  const docId = item.id?.trim() || null;
   return {
-    id: seasonIdFor(leagueId, item.year),
+    id: seasonIdFor(leagueId, docId || item.year),
     league_id: leagueId,
     year: item.year,
-    name: String(item.year),
+    name: item.name?.trim() || null,
+    doc_id: docId,
     start_date: item.start ?? null,
     end_date: item.end ?? null,
     current,
     status: deriveSeasonStatus(item),
+  };
+}
+
+function findMappedSeason(
+  seasons: SoccerSeason[],
+  seasonId: string,
+): SoccerSeason | undefined {
+  const decoded = (() => {
+    try {
+      return decodeURIComponent(seasonId);
+    } catch {
+      return seasonId;
+    }
+  })();
+  const { year, seasonKey } = parseSeasonId(decoded);
+  const exact = seasons.find(
+    (season) => season.id === decoded || season.doc_id === seasonKey,
+  );
+  if (exact) return exact;
+  if (year == null) return undefined;
+  const matches = seasons.filter((season) => season.year === year);
+  return matches.find((season) => season.current) ?? matches[0];
+}
+
+async function resolveSeasonApiContext(seasonId: string): Promise<{
+  leagueId: string;
+  year: number;
+  seasonRef: string;
+  season: SoccerSeason;
+}> {
+  const { leagueId } = parseSeasonId(seasonId);
+  const season = (await getAdminSeason(seasonId)).data;
+  return {
+    leagueId,
+    year: season.year,
+    seasonRef: season.doc_id || String(season.year),
+    season,
   };
 }
 
@@ -812,7 +853,9 @@ export async function updateLeague(
   const seasons = (current.seasons ?? [])
     .filter((s): s is BffSeasonItem & { year: number } => s.year != null)
     .map((s) => ({
+      ...(s.id ? { id: s.id } : {}),
       year: s.year,
+      name: s.name ?? null,
       start: s.start ?? null,
       end: s.end ?? null,
       current: Boolean(s.current),
@@ -865,7 +908,7 @@ export type ListSoccerTeamsOpts = {
   countryName?: string | null;
   organizationId?: string | null;
   leagueId?: string | null;
-  seasonYear?: number | null;
+  seasonYear?: number | string | null;
 };
 
 function buildTeamsQuery(opts: ListSoccerTeamsOpts): URLSearchParams | null {
@@ -876,7 +919,9 @@ function buildTeamsQuery(opts: ListSoccerTeamsOpts): URLSearchParams | null {
   if (country) qs.set("country", country);
   if (organizationId) qs.set("organization", organizationId);
   if (leagueId) qs.set("league", leagueId);
-  if (opts.seasonYear != null) qs.set("season", String(opts.seasonYear));
+  if (opts.seasonYear != null && String(opts.seasonYear).trim() !== "") {
+    qs.set("season", String(opts.seasonYear));
+  }
   return [...qs.keys()].length ? qs : null;
 }
 
@@ -886,7 +931,7 @@ function buildTeamsQuery(opts: ListSoccerTeamsOpts): URLSearchParams | null {
  */
 export async function listAdminTeams(
   leagueId?: string,
-  seasonYear?: number,
+  seasonYear?: number | string,
 ): List<SoccerTeam> {
   if (!leagueId?.trim()) {
     throw new Error(
@@ -930,8 +975,8 @@ export async function listTeamsForCountryScope(
 
 /** Season roster in one request: `GET /teams?league=&season=`. */
 export async function listSeasonTeams(seasonId: string): List<SoccerTeam> {
-  const { leagueId, year } = parseSeasonId(seasonId);
-  return listAdminTeams(leagueId, year);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
+  return listAdminTeams(leagueId, seasonRef);
 }
 
 type V1Team = {
@@ -1125,16 +1170,17 @@ export async function listAdminSeasons(leagueId?: string): List<SoccerSeason> {
 }
 
 export async function getAdminSeason(id: string): One<SoccerSeason> {
-  const { leagueId, year } = parseSeasonId(id);
+  const { leagueId, year, seasonKey } = parseSeasonId(id);
   const { data } = await listAdminSeasons(leagueId);
-  const found = data.find((s) => s.year === year);
+  const found = findMappedSeason(data, id);
   if (found) return { data: found };
   return {
     data: {
       id,
       league_id: leagueId,
-      year,
-      name: String(year),
+      year: year ?? 0,
+      name: null,
+      doc_id: year == null ? seasonKey : null,
       start_date: null,
       end_date: null,
       current: false,
@@ -1151,34 +1197,38 @@ export async function createSeason(body: {
   end_date?: string | null;
   status?: SeasonStatus;
 }): One<SoccerSeason> {
+  const name = body.name?.trim() || null;
+  const current = body.status === "current";
   await bffRequest(
     `leagues/seasons?league=${encodeURIComponent(body.league_id)}`,
     {
       method: "POST",
-      body: JSON.stringify({ year: body.year }),
+      body: JSON.stringify({
+        year: body.year,
+        name,
+        start: body.start_date ?? null,
+        end: body.end_date ?? null,
+        current,
+      }),
     },
   );
 
-  const current = body.status === "current";
-  if (
-    body.start_date != null ||
-    body.end_date != null ||
-    body.status != null
-  ) {
-    await bffRequest(
-      `leagues/seasons?league=${encodeURIComponent(body.league_id)}`,
-      {
-        method: "PATCH",
-        body: JSON.stringify({
-          year: body.year,
-          current,
-          start: body.start_date ?? null,
-          end: body.end_date ?? null,
-        }),
-      },
-    );
-  }
-
+  const { data } = await listAdminSeasons(body.league_id);
+  const matches = data.filter((season) => season.year === body.year);
+  const named = name
+    ? matches.filter((season) => (season.name ?? "").trim() === name)
+    : matches;
+  const dated = named.filter((season) => {
+    const startOk =
+      !body.start_date ||
+      (season.start_date ?? "").slice(0, 10) === body.start_date.slice(0, 10);
+    const endOk =
+      !body.end_date ||
+      (season.end_date ?? "").slice(0, 10) === body.end_date.slice(0, 10);
+    return startOk && endOk;
+  });
+  const created = dated.at(-1) ?? named.at(-1) ?? matches.at(-1);
+  if (created) return { data: created };
   return getAdminSeason(seasonIdFor(body.league_id, body.year));
 }
 
@@ -1192,20 +1242,24 @@ export async function updateSeason(
     status: SeasonStatus;
   }>,
 ): One<SoccerSeason> {
-  const { leagueId, year: seasonYear } = parseSeasonId(id);
+  const { leagueId } = parseSeasonId(id);
   const existing = await getAdminSeason(id);
-  const year = body.year ?? seasonYear;
+  const year = body.year ?? existing.data.year;
   const current =
     body.status != null
       ? body.status === "current"
       : existing.data.current;
+  const name =
+    body.name !== undefined ? body.name?.trim() || null : existing.data.name ?? null;
 
   await bffRequest(
     `leagues/seasons?league=${encodeURIComponent(leagueId)}`,
     {
       method: "PATCH",
       body: JSON.stringify({
+        ...(existing.data.doc_id ? { id: existing.data.doc_id } : {}),
         year,
+        name,
         current,
         start:
           body.start_date !== undefined
@@ -1219,7 +1273,11 @@ export async function updateSeason(
     },
   );
 
-  return getAdminSeason(seasonIdFor(leagueId, year));
+  return getAdminSeason(
+    existing.data.doc_id
+      ? seasonIdFor(leagueId, existing.data.doc_id)
+      : seasonIdFor(leagueId, year),
+  );
 }
 
 // ─── Participants (soccer_season_participants via v1) ─────────────────────────
@@ -1247,10 +1305,10 @@ function mapV1Participant(row: V1Participant, seasonId: string, leagueId: string
  * leaked into Partidos before participantes existed).
  */
 export async function listParticipants(seasonId: string): List<SoccerParticipant> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   try {
     const rows = await v1Request<V1Participant[] | V1Participant>(
-      `v1/leagues/${encodeURIComponent(leagueId)}/seasons/${year}/participants`,
+      `v1/leagues/${encodeURIComponent(leagueId)}/seasons/${encodeURIComponent(seasonRef)}/participants`,
     );
     return {
       data: asList(rows).map((row) => mapV1Participant(row, seasonId, leagueId)),
@@ -1265,9 +1323,9 @@ export async function replaceParticipants(
   seasonId: string,
   teamIds: string[],
 ): List<SoccerParticipant> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   const rows = await v1Request<V1Participant[] | V1Participant>(
-    `v1/leagues/${encodeURIComponent(leagueId)}/seasons/${year}/participants`,
+    `v1/leagues/${encodeURIComponent(leagueId)}/seasons/${encodeURIComponent(seasonRef)}/participants`,
     {
       method: "PUT",
       body: JSON.stringify({ team_ids: teamIds }),
@@ -1281,9 +1339,9 @@ export async function replaceParticipants(
 // ─── Rounds ───────────────────────────────────────────────────────────────────
 
 export async function listRounds(seasonId: string): List<SoccerRound> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   const names = await bffRequest<string[]>(
-    `fixtures/rounds?league=${encodeURIComponent(leagueId)}&season=${year}`,
+    `fixtures/rounds?league=${encodeURIComponent(leagueId)}&season=${encodeURIComponent(seasonRef)}`,
   );
   return {
     data: asList(names).map((name, index) => ({
@@ -1305,7 +1363,7 @@ export async function replaceRounds(
   seasonId: string,
   rounds: Array<{ name: string; position: number; phase?: string | null }>,
 ): List<SoccerRound> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   const existing = await listRounds(seasonId);
   const existingNames = new Set(existing.data.map((r) => r.name));
 
@@ -1313,7 +1371,7 @@ export async function replaceRounds(
   for (const round of sorted) {
     if (existingNames.has(round.name)) continue;
     await bffRequest(
-      `fixtures/rounds?league=${encodeURIComponent(leagueId)}&season=${year}`,
+      `fixtures/rounds?league=${encodeURIComponent(leagueId)}&season=${encodeURIComponent(seasonRef)}`,
       {
         method: "POST",
         body: JSON.stringify({
@@ -1355,9 +1413,9 @@ export async function replaceRounds(
 // ─── Matches / fixtures ───────────────────────────────────────────────────────
 
 export async function listSeasonMatches(seasonId: string): List<SoccerMatch> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   const response = await bffRequest<BffFixture[]>(
-    `fixtures?league=${encodeURIComponent(leagueId)}&season=${year}`,
+    `fixtures?league=${encodeURIComponent(leagueId)}&season=${encodeURIComponent(seasonRef)}`,
   );
   return {
     data: asList(response).map((f) => mapFixture(f, seasonId, leagueId)),
@@ -1380,7 +1438,7 @@ export async function saveMatchesBatch(
     round_name?: string | null;
   }>,
 ): List<SoccerMatch> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   if (!leagueId.trim()) {
     throw new Error("No se pudo resolver la liga de la temporada.");
   }
@@ -1402,7 +1460,7 @@ export async function saveMatchesBatch(
       },
       league: {
         id: leagueId,
-        season: year,
+        season: seasonRef,
         round: match.round_name || match.round_id || null,
       },
       teams: {
@@ -1457,9 +1515,9 @@ export async function deleteMatch(
 // ─── Standings ────────────────────────────────────────────────────────────────
 
 export async function listStandings(seasonId: string): List<SoccerStanding> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
   const response = await bffRequest<BffStandingsEntry[]>(
-    `standings?league=${encodeURIComponent(leagueId)}&season=${year}`,
+    `standings?league=${encodeURIComponent(leagueId)}&season=${encodeURIComponent(seasonRef)}`,
   );
   return {
     data: flattenStandings(asList(response), seasonId, leagueId),
@@ -1484,7 +1542,7 @@ export async function replaceStandings(
     losses?: number;
   }>,
 ): List<SoccerStanding> {
-  const { leagueId, year } = parseSeasonId(seasonId);
+  const { leagueId, seasonRef } = await resolveSeasonApiContext(seasonId);
 
   if (!leagueId.trim()) {
     throw new Error("No se pudo resolver la liga de la temporada.");
@@ -1503,7 +1561,7 @@ export async function replaceStandings(
     await bffRequest("standings", {
       method: "POST",
       body: JSON.stringify({
-        league: { id: leagueId, season: year },
+        league: { id: leagueId, season: seasonRef },
         team: { id: teamId },
         rank: row.rank,
         points: row.points,

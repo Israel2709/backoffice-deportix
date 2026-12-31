@@ -243,8 +243,9 @@ export function SeasonStandingsPanel({ seasonId }: { seasonId: string }) {
 
       <Note>
         La tabla se calcula en vivo desde partidos <b>Finalizado</b> con
-        marcador. <b>Guardar clasificación</b> persiste el resultado en la API
-        (App QD). Pos. = Pts → DG → GF.
+        marcador de la fase regular. Cuartos, semifinal y final no suman
+        puntos ni PJ. <b>Guardar clasificación</b> persiste el resultado en la
+        API (App QD). Pos. = Pts → DG → GF.
       </Note>
     </div>
   );

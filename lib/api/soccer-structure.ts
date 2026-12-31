@@ -350,13 +350,20 @@ export function isDefaultOrganizationId(orgId: string): boolean {
   return normalize(safeDecode(orgId)) === normalize(DEFAULT_ORGANIZATION_ID);
 }
 
-export function soccerSeasonHref(leagueId: string, year: number): string {
-  const seasonId = `${leagueId}:${year}`;
+export function soccerSeasonHref(
+  leagueId: string,
+  seasonKey: string | number,
+): string {
+  const raw = String(seasonKey);
+  const seasonId = raw.includes(":") ? raw : `${leagueId}:${raw}`;
   return `/operacion/futbol/${encodeURIComponent(leagueId)}/${encodeURIComponent(seasonId)}`;
 }
 
-export function soccerPartidosHref(leagueId: string, year: number): string {
-  return `${soccerSeasonHref(leagueId, year)}/partidos`;
+export function soccerPartidosHref(
+  leagueId: string,
+  seasonKey: string | number,
+): string {
+  return `${soccerSeasonHref(leagueId, seasonKey)}/partidos`;
 }
 
 /** Org → ligas (flujo operación: organización → liga → temporada). */

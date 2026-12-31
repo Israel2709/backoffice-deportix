@@ -67,12 +67,17 @@ export interface SoccerTeam {
   };
 }
 
-/** Season id format: `${leagueId}:${year}` (e.g. `262:2024`). */
+/**
+ * Season route id: `${leagueId}:${seasonDocId}` when the API returns a document id
+ * (e.g. `262:9c1e…`). Legacy URLs still accept `${leagueId}:${year}`.
+ */
 export interface SoccerSeason {
   id: string;
   league_id: string;
   year: number;
   name?: string | null;
+  /** Firestore season document id, when the BFF includes it. */
+  doc_id?: string | null;
   start_date: string | null;
   end_date: string | null;
   current: boolean;
@@ -164,11 +169,15 @@ export const MATCH_STATUS_LABEL: Record<MatchBoStatus, string> = {
   cancelled: "Cancelado",
 };
 
-export function seasonIdFor(leagueId: string, year: number): string {
-  return `${leagueId}:${year}`;
+export function seasonIdFor(leagueId: string, seasonKey: string | number): string {
+  return `${leagueId}:${seasonKey}`;
 }
 
-export function parseSeasonId(seasonId: string): { leagueId: string; year: number } {
+export function parseSeasonId(seasonId: string): {
+  leagueId: string;
+  year: number | null;
+  seasonKey: string;
+} {
   let raw = seasonId;
   try {
     raw = decodeURIComponent(seasonId);
@@ -178,15 +187,16 @@ export function parseSeasonId(seasonId: string): { leagueId: string; year: numbe
   const idx = raw.lastIndexOf(":");
   if (idx <= 0) {
     throw new Error(
-      `Invalid season id "${seasonId}". Expected format leagueId:year (e.g. 262:2024).`,
+      `Invalid season id "${seasonId}". Expected format leagueId:season (e.g. 262:2024).`,
     );
   }
   const leagueId = raw.slice(0, idx);
-  const year = Number(raw.slice(idx + 1));
-  if (!leagueId || !Number.isFinite(year)) {
+  const seasonKey = raw.slice(idx + 1).trim();
+  if (!leagueId || !seasonKey) {
     throw new Error(
-      `Invalid season id "${seasonId}". Expected format leagueId:year (e.g. 262:2024).`,
+      `Invalid season id "${seasonId}". Expected format leagueId:season (e.g. 262:2024).`,
     );
   }
-  return { leagueId, year };
+  const year = /^\d{4}$/.test(seasonKey) ? Number(seasonKey) : null;
+  return { leagueId, year, seasonKey };
 }

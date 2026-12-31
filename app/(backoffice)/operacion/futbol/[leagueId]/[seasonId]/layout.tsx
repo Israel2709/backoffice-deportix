@@ -10,7 +10,6 @@ import {
 } from "@/lib/api/admin-soccer";
 import {
   SEASON_STATUS_LABEL,
-  parseSeasonId,
   seasonLabel,
 } from "@/lib/api/soccer-types";
 import {
@@ -48,13 +47,7 @@ export default function SeasonLayout({
   const leagueName = league?.name ?? "Liga";
   const season = seasonQuery.data?.data;
 
-  const year = useMemo(() => {
-    try {
-      return parseSeasonId(decodeURIComponent(seasonId)).year;
-    } catch {
-      return season?.year ?? null;
-    }
-  }, [seasonId, season?.year]);
+  const year = season?.year ?? null;
 
   const orgId = league?.organization_id?.trim() || DEFAULT_ORGANIZATION_ID;
 
@@ -69,7 +62,7 @@ export default function SeasonLayout({
     league?.organization_name ??
     (orgId === DEFAULT_ORGANIZATION_ID ? "Sin organización" : "Organización");
 
-  const yearLabel = year != null ? String(year) : "Temporada";
+  const seasonCrumb = season ? seasonLabel(season) : "Temporada";
   const leagueHref = `/operacion/futbol/${encodeURIComponent(leagueId)}`;
 
   const recentItem = useMemo(() => {
@@ -77,9 +70,9 @@ export default function SeasonLayout({
     return {
       id: leagueId,
       label: leagueName,
-      href: soccerSeasonHref(leagueId, year),
+      href: soccerSeasonHref(leagueId, season?.id ?? seasonId),
     };
-  }, [year, leagueId, leagueName]);
+  }, [year, leagueId, leagueName, season?.id, seasonId]);
 
   useRecordRecentVisit(
     soccerLeagueRecentKey(orgId),
@@ -95,7 +88,7 @@ export default function SeasonLayout({
           { label: "Fútbol", href: "/operacion/futbol" },
           { label: orgName, href: soccerOrgHref(orgId) },
           { label: leagueName, href: leagueHref },
-          { label: yearLabel },
+          { label: seasonCrumb },
         ]}
         backLabel="Temporadas"
       >

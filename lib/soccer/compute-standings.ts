@@ -58,6 +58,37 @@ export function isFinishedMatchStatus(
   );
 }
 
+function normalizeRoundLabel(round: string | null | undefined): string {
+  return String(round ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .trim();
+}
+
+/**
+ * Knockout rounds (cuartos / semifinal / final) do not add points, PJ or
+ * goals to the league table — only the regular phase does.
+ */
+export function isKnockoutRoundForStandings(
+  round: string | null | undefined,
+): boolean {
+  const n = normalizeRoundLabel(round);
+  if (!n) return false;
+
+  if (/\bcuartos?\b/.test(n) || /\bquarter[- ]?finals?\b/.test(n)) {
+    return true;
+  }
+  if (/\bsemi[- ]?final/.test(n)) {
+    return true;
+  }
+  // "Final", "Final Ida/Vuelta", "Grand Final" — not "Fase Regular".
+  if (/\bfinals?\b/.test(n) && !/\bregular\b/.test(n)) {
+    return true;
+  }
+  return false;
+}
+
 export function computeStandingsFromMatches(input: {
   teamIds: string[];
   matches: SoccerMatch[];
@@ -104,6 +135,7 @@ export function computeStandingsFromMatches(input: {
   for (const match of input.matches) {
     const status = match.bo_status ?? match.status;
     if (!isFinishedMatchStatus(status)) continue;
+    if (isKnockoutRoundForStandings(match.league?.round)) continue;
     const homeGoals = parseGoal(match.goals?.home);
     const awayGoals = parseGoal(match.goals?.away);
     if (homeGoals == null || awayGoals == null) continue;

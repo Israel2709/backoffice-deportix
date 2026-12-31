@@ -98,7 +98,7 @@ Lista ligas cuyo país coincide (substring). Usado en Datos maestros · Ligas / 
 
 #### `GET /leagues?id={id}`
 
-Lee una liga, con sus temporadas embebidas.
+Lee una liga, con sus temporadas embebidas (id, nombre, año, inicio, fin, vigente).
 
 #### `POST /leagues`
 
@@ -331,7 +331,7 @@ Lista las ligas de una organización.
 
 #### `GET /leagues?id={id}`
 
-Lee la liga y, con ella, sus temporadas (año, inicio, fin, si es la vigente).
+Lee la liga y, con ella, sus temporadas (id, nombre, año, inicio, fin, si es la vigente).
 
 #### `POST /leagues`
 
@@ -355,17 +355,17 @@ Lista los años de una liga cuando la liga no trae temporadas embebidas.
 
 #### `POST /leagues/seasons?league={leagueId}`
 
-Agrega un año de temporada.
+Agrega una temporada.
 
-Recibe `{ year }`.
+Recibe `{ year, name, start, end, current }`. `name` es el nombre visible (p. ej. Apertura 2027).
 
 #### `PATCH /leagues/seasons?league={leagueId}`
 
-Actualiza vigencia y fechas de ese año.
+Actualiza nombre, año, vigencia y fechas.
 
-Recibe `{ year, current, start, end }`. `current` es verdadero cuando el estado de la temporada es vigente.
+Recibe `{ id, year, name, current, start, end }`. `id` es el id de documento de la temporada; hace falta cuando la liga tiene dos temporadas en el mismo año. `current` es verdadero cuando el estado de la temporada es vigente.
 
-#### `GET /v1/leagues/{leagueId}/seasons/{year}/participants`
+#### `GET /v1/leagues/{leagueId}/seasons/{season}/participants`
 
 Lista los equipos inscritos en la temporada.
 
@@ -373,27 +373,27 @@ Si viene vacío o falla, el BO trata el roster como vacío (Partidos permanece b
 
 El selector «Agregar» carga el catálogo con `GET /teams?organization={orgId}` (o `?league=` si la liga aún no tiene organización).
 
-#### `PUT /v1/leagues/{leagueId}/seasons/{year}/participants`
+#### `PUT /v1/leagues/{leagueId}/seasons/{season}/participants`
 
 Reemplaza la plantilla de la temporada.
 
 Recibe `{ team_ids: string[] }`.
 
-#### `GET /teams?league={leagueId}&season={year}`
+#### `GET /teams?league={leagueId}&season={season}`
 
-Plantilla de la temporada en una sola llamada. Usado en Partidos y Tabla para resolver nombres/logos (antes N× `GET /v1/teams/{id}`). Los ids que falten se resuelven con `GET /v1/teams/{id}`. El BO trata `team.id` como id Firestore y usa `external_id` (o el id del logo API-Sports) para cruzar fixtures importados.
+Plantilla de la temporada en una sola llamada. `season` es el id de documento de la temporada (o el año, por compatibilidad). Usado en Partidos y Tabla para resolver nombres/logos (antes N× `GET /v1/teams/{id}`). Los ids que falten se resuelven con `GET /v1/teams/{id}`. El BO trata `team.id` como id Firestore y usa `external_id` (o el id del logo API-Sports) para cruzar fixtures importados.
 
-#### `GET /fixtures/rounds?league={leagueId}&season={year}`
+#### `GET /fixtures/rounds?league={leagueId}&season={season}`
 
-Lista los nombres de jornada. La API responde `Cache-Control: no-store` para que las jornadas recién creadas se vean al instante en Estructura (antes el CDN podía devolver la lista vacía hasta 5 minutos).
+Lista los nombres de jornada. `season` es el id de documento de la temporada (o el año). La API responde `Cache-Control: no-store` para que las jornadas recién creadas se vean al instante en Estructura (antes el CDN podía devolver la lista vacía hasta 5 minutos).
 
-#### `POST /fixtures/rounds?league={leagueId}&season={year}`
+#### `POST /fixtures/rounds?league={leagueId}&season={season}`
 
 Crea una jornada que todavía no existe. No borra ni renombra las que ya están.
 
 Recibe `{ name, position }`.
 
-#### `GET /fixtures?league={leagueId}&season={year}`
+#### `GET /fixtures?league={leagueId}&season={season}`
 
 Lista los partidos de la temporada. En cada lado, `teams.home|away.id` es el id Firestore del equipo cuando existe; el id de proveedor queda en `external_id`.
 
@@ -406,7 +406,7 @@ Recibe:
 ```json
 {
   "fixture": { "date": "ISO-8601", "status": { "short": "NS|LIVE|FT|...", "long": "estado de pantalla" } },
-  "league": { "id": "liga", "season": 2026, "round": "nombre de jornada" },
+  "league": { "id": "liga", "season": "id-de-temporada", "round": "nombre de jornada" },
   "teams": { "home": { "id": "..." }, "away": { "id": "..." } },
   "goals": { "home": 0, "away": 0 }
 }
@@ -422,13 +422,13 @@ Actualiza un partido. Mismo cuerpo que el alta. El BO solo envía PATCH de filas
 
 Elimina un partido. Usado desde la tabla de Partidos (acción por fila).
 
-#### `GET /standings?league={leagueId}&season={year}`
+#### `GET /standings?league={leagueId}&season={season}`
 
 Lista la clasificación. Responde `Cache-Control: no-store`. El BO también deduplica por equipo.
 
 #### `POST /standings`
 
-Guarda/actualiza una fila de clasificación (upsert por liga+temporada+equipo). El BO la llama una vez por equipo al sincronizar desde partidos finalizados.
+Guarda/actualiza una fila de clasificación (upsert por liga+temporada+equipo). El BO la llama una vez por equipo al sincronizar desde partidos finalizados. Al recalcular, ignora partidos de cuartos, semifinal y final (solo cuenta la fase regular).
 
 Recibe `{ league: { id, season }, team: { id }, rank, points, goalsDiff, all: { played, win, draw, lose, goals: { for, against } } }`.
 

@@ -112,12 +112,14 @@ export function SeasonsListPanel({ leagueId }: { leagueId: string }) {
         {active.map((season) => (
           <Link
             key={season.id}
-            href={soccerSeasonHref(leagueId, season.year)}
+            href={soccerSeasonHref(leagueId, season.id)}
             className="flex items-center justify-between gap-4 rounded-[14px] border border-dx-line bg-white px-[17px] py-[15px] hover:border-[#becae0]"
           >
             <div>
               <div className="font-bold">{seasonLabel(season)}</div>
               <div className="mt-1 text-[13px] text-dx-muted">
+                {season.year}
+                {" · "}
                 {formatDateDisplay(season.start_date, "Sin inicio")} →{" "}
                 {formatDateDisplay(season.end_date, "Sin fin")}
               </div>
@@ -144,10 +146,10 @@ export function SeasonsListPanel({ leagueId }: { leagueId: string }) {
             {historic.map((season) => (
               <Link
                 key={season.id}
-                href={soccerSeasonHref(leagueId, season.year)}
+                href={soccerSeasonHref(leagueId, season.id)}
                 className="text-sm text-dx-blue underline"
               >
-                {seasonLabel(season)} ·{" "}
+                {seasonLabel(season)} · {season.year} ·{" "}
                 {SEASON_STATUS_LABEL[season.status ?? "finished"]}
               </Link>
             ))}

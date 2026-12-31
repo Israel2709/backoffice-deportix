@@ -21,7 +21,7 @@ import { useDirtyGuard } from "@/hooks/use-dirty-guard";
 import { Button } from "@/components/ui/button";
 import { KpiGrid } from "@/components/ui/kpi-grid";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Field, TextInput, TextSelect } from "@/components/capture/field";
+import { Field, NumberInput, TextInput, TextSelect } from "@/components/capture/field";
 import { StickyActions } from "@/components/capture/sticky-actions";
 
 function toDateInput(value: string | null | undefined) {
@@ -50,6 +50,7 @@ export function SeasonGeneralPanel({ seasonId }: { seasonId: string }) {
 
   const [form, setForm] = useState({
     name: "",
+    year: null as number | null,
     status: "upcoming" as SeasonStatus,
     start_date: "",
     end_date: "",
@@ -61,6 +62,7 @@ export function SeasonGeneralPanel({ seasonId }: { seasonId: string }) {
     if (!season) return;
     const next = {
       name: season.name ?? "",
+      year: season.year,
       status: (season.status ?? "upcoming") as SeasonStatus,
       start_date: toDateInput(season.start_date),
       end_date: toDateInput(season.end_date),
@@ -73,20 +75,29 @@ export function SeasonGeneralPanel({ seasonId }: { seasonId: string }) {
   useDirtyGuard(dirty);
 
   const saveMutation = useMutation({
-    mutationFn: () =>
-      updateSeason(seasonId, {
+    mutationFn: () => {
+      if (form.year == null) throw new Error("Indica el año.");
+      return updateSeason(seasonId, {
         name: form.name.trim() || null,
+        year: form.year,
         status: form.status,
         start_date: form.start_date
           ? new Date(form.start_date).toISOString()
           : null,
         end_date: form.end_date ? new Date(form.end_date).toISOString() : null,
-      }),
-    onSuccess: () => {
+      });
+    },
+    onSuccess: (result) => {
       toast.success("Temporada actualizada");
       setBaseline(JSON.stringify(form));
       void queryClient.invalidateQueries({
         queryKey: ["admin", "soccer", "season", seasonId],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "soccer", "seasons", result.data.league_id],
+      });
+      void queryClient.invalidateQueries({
+        queryKey: ["admin", "soccer", "leagues", result.data.league_id],
       });
     },
     onError: (error: Error) => toast.error(error.message),
@@ -147,6 +158,13 @@ export function SeasonGeneralPanel({ seasonId }: { seasonId: string }) {
               <TextInput
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
+                placeholder="Apertura 2026"
+              />
+            </Field>
+            <Field label="Año">
+              <NumberInput
+                value={form.year}
+                onChange={(year) => setForm({ ...form, year })}
               />
             </Field>
             <Field label="Estado">
